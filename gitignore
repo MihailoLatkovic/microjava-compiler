@@ -1,0 +1,8 @@
+bin/
+build/
+out/
+logs/
+*.class
+*.obj
+*.java_
+.metadata/

@@ -1,0 +1,277 @@
+package rs.ac.bg.etf.pp1;
+
+import java_cup.runtime.*;
+import org.apache.log4j.*;
+import rs.ac.bg.etf.pp1.ast.*;
+
+parser code {:
+ 
+        boolean errorDetected;
+	Logger log = Logger.getLogger(getClass());
+   
+   
+    // slede redefinisani metodi za prijavu gresaka radi izmene teksta poruke
+     
+    public void report_fatal_error(String message, Object info) throws java.lang.Exception {
+      done_parsing();
+      report_error(message, info);
+    }
+  
+    public void syntax_error(Symbol cur_token) {
+        report_error("\nSintaksna greska", cur_token);
+    }
+  
+    public void unrecovered_syntax_error(Symbol cur_token) throws java.lang.Exception {
+        report_fatal_error("Fatalna greska, parsiranje se ne moze nastaviti", cur_token);
+    }
+
+    public void report_error(String message, Object info) {
+        errorDetected=true;
+    	StringBuilder msg = new StringBuilder(message); 
+    	if (info instanceof Symbol)
+            msg.append (" na liniji ").append(((Symbol)info).left);
+        log.error(msg.toString());
+    }
+
+
+:}
+
+init with {:
+    errorDetected=false;
+:}
+scan with {:
+	Symbol s = this.getScanner().next_token();
+	if (s != null && s.value != null) 
+		log.info(s.toString() + " " + s.value.toString());
+	return s;
+:}
+
+terminal PROG, LBRACE, RBRACE, SEMI, LPAREN, RPAREN, EQUAL, RETURN, PLUS, COMMA, PRINT;
+terminal Integer NUMBER;
+terminal String IDENT,CHAR,BOOL;
+terminal IF, ELSE, DO, WHILE, ADD, ADDALL, ORD;
+terminal LBRACKET,RBRACKET,MUL,DIV,MINUS,MOD,APOS,INC,DEC,EQ,NOEQ,LESS,GREATER,LESSEQ,GREATEREQ,OR,AND,DOT;
+terminal CONST,NEW, READ, UNION, BREAK, CONTINUE, MAP;
+
+nonterminal VarDeclList, VarDeclList1, MethodDeclList, VarDecl, VarDecl1;
+nonterminal FormPars, StatementList, FormalParamList, FormalParamDecl, Statement;
+nonterminal Addop, ActualPars, ActualParamList;
+nonterminal Unmatched, DesignatorStatement, Mulop, Setop ;
+nonterminal Relop;
+nonterminal WhileCondAdd, GlNAdd, DoW;
+nonterminal rs.etf.pp1.symboltable.concepts.Obj ProgName, Program, MethodTypeName, MethodDecl, Designator, Condition, CondTerm, CondFact, CondFactAdd, WhileCond;
+nonterminal rs.etf.pp1.symboltable.concepts.Struct Type, Term, Factor, Expr, Matched, DesigAddPos;
+
+Program ::= (Program) PROG ProgName:p VarDeclList LBRACE MethodDeclList RBRACE;
+
+ProgName ::= (ProgName) IDENT:progName;
+
+VarDeclList ::= (VarDeclarations) VarDeclList VarDecl
+			|
+			(NoVarDecl) /* epsilon */
+			;
+
+VarDeclList1 ::= (VarDeclarations1) VarDeclList1 VarDecl1
+			|
+			(NoVarDecl1) /* epsilon */
+			;
+
+VarDecl ::= (GlN) Type:varType GlNAdd:glAdd SEMI
+        |
+        (GLConst) CONST Type:varType IDENT:varName EQUAL NUMBER:fac SEMI
+        |
+        (ArrGl) Type:varType IDENT:varName LBRACKET RBRACKET SEMI 
+        ;
+
+VarDecl1 ::= (GlN1) Type:varType IDENT:varName SEMI
+        ;
+
+GlNAdd ::=(Gl) GlNAdd COMMA IDENT:varName
+         |
+         (GlA) IDENT:varName
+         ;
+
+Type ::= (Type) IDENT:typeName;
+
+MethodDeclList ::= (MethodDeclarations) MethodDeclList MethodDecl
+				|
+				(NoMethodDecl) /* epsilon */
+				;
+				
+MethodDecl ::= (MethodDecl) MethodTypeName LPAREN FormPars RPAREN VarDeclList1 LBRACE StatementList RBRACE;
+
+MethodTypeName ::= (MethodTypeName) Type:retType IDENT:methName;
+
+FormPars ::= (FormParams) FormalParamList
+		  |
+		  (NoFormParam) /* epsilon */
+		  ;
+		  
+FormalParamList ::= (FormalParamDecls) FormalParamList COMMA FormalParamDecl
+				|
+				(SingleFormalParamDecl) FormalParamDecl
+				;
+
+FormalParamDecl ::= (Act) Type:t IDENT:name ;
+
+StatementList ::= (Statements) StatementList Statement
+				|
+				(NoStmt) /* epsilon */
+				;
+				
+Statement ::= (MatchedStmt) Matched
+		   |
+		   (UnmatchedStmt) Unmatched
+		   ; 
+
+Unmatched ::= (UnmatchedIf) IF LPAREN Condition RPAREN Statement
+		 	|
+		 	(UnmatchedIfElse) IF LPAREN Condition RPAREN Matched ELSE Unmatched
+		 	;
+		 
+
+Matched ::= (DesigStmt) DesignatorStatement SEMI
+                   |
+                   (ErrorStmt) error SEMI:l
+		   {: parser.report_error("Izvrsen oporavak do ; u liniji " + lleft, null);  :}
+		   |
+		   (PrintStmt) PRINT LPAREN Expr:d RPAREN SEMI
+                   | 
+		   (PrintOrdStm) PRINT LPAREN ORD LPAREN Expr:e RPAREN RPAREN SEMI
+                   |
+		   (ReadStmt) READ LPAREN Designator RPAREN SEMI
+		   |
+		   (ReturnExpr) RETURN Expr:t SEMI
+		   |
+		   (ReturnNoExpr) RETURN SEMI
+		   |
+		   (MatchedStatement) IF LPAREN Condition RPAREN Matched ELSE Matched
+                   | 
+		   (ProcCall) Designator:func LPAREN ActualPars RPAREN SEMI
+                   | 
+		   (ProcCall1) ADD:func1 LPAREN Designator:d COMMA Expr:e RPAREN SEMI
+                   | 
+		   (ProcCall2) ADDALL:func2 LPAREN Designator:d COMMA Designator:e  RPAREN SEMI
+                   | 
+		   (DoWhile) DoW Statement WHILE LPAREN WhileCond RPAREN SEMI
+                   | 
+		   (MList) LBRACE StatementList RBRACE
+                   | 
+		   (Br) BREAK SEMI
+                   | 
+		   (Cont) CONTINUE SEMI
+		   ;
+
+DoW ::=(DoWh) DO;
+
+WhileCond ::= (WCond) Condition WhileCondAdd
+             |
+             (NoWhileCond)
+             ;
+
+WhileCondAdd ::= (WCondAdd) COMMA DesignatorStatement
+             |
+             (NoWhileCondAdd)
+             ;
+
+Condition ::= (CondOr) Condition OR CondTerm
+             |
+             (Cond) CondTerm
+             ;
+
+CondTerm ::= (CondTAdd) CondTerm AND CondFact
+            |
+            (CondT) CondFact
+            ;
+
+CondFact ::= (CondF) Expr CondFactAdd;
+
+CondFactAdd ::= (CondAdd) Relop Expr
+               |
+               (NoCond)
+               ;
+
+DesignatorStatement ::= (Assignment) Designator:dest EQUAL Expr:e 
+                   |
+                   (Inc) Designator:dest1 INC 
+                   |
+                   (Dec) Designator:dest2 DEC 
+                   | 
+                   (Var1) Designator:d EQUAL Designator:d1 Setop Designator:d2
+                   ;
+
+Designator ::= (Designator) IDENT:name DesigAddPos:daddPos ;
+
+
+DesigAddPos ::= (DesigPos) LBRACKET Expr RBRACKET
+             |
+             (DesigMap) MAP Designator  
+             | 
+             (NoDesigPos) /* epsilon */        
+             ;
+			
+Expr ::= (AddExpr) Expr:te Addop:a Term:t
+	 |
+	 (MinusTermExpr) MINUS Term:t
+	 |
+	 (TermExpr) Term:t
+	 ;
+       
+Term ::= (TermList) Term:tr Mulop:m Factor:t
+      |
+      (TermE) Factor:t
+      ;
+Factor ::= (Const) NUMBER
+                |
+                (CharCon) CHAR
+                |
+                (BoolCon) BOOL
+		|
+		(Var) Designator:d
+                | 
+		(NewSt) NEW Type:t LBRACKET Expr:e RBRACKET
+                | 
+		(EcCall) LPAREN Expr:e RPAREN  
+                | 
+		(FuncCall) Designator:func LPAREN ActualPars RPAREN 
+                
+		;
+		
+ActualPars ::= (Actuals) ActualParamList
+			|
+			(NoActuals) /* epsilon */
+			;
+		
+ActualParamList ::= (ActualParams) ActualParamList COMMA Expr
+				|
+				(ActualParam) Expr
+				;
+				
+
+Addop ::= (Pl) PLUS
+                 |
+                 (Min) MINUS
+                 ;
+
+Mulop ::= (Di) DIV
+                 |
+                 (Mu) MUL
+                 |
+                 (Mo) MOD
+                 ;
+
+
+Setop ::= (Seto) UNION;
+
+Relop ::= (Eqr) EQ
+                 |
+                 (NoEqR) NOEQ
+                 |
+                 (LessR) LESS
+                 |
+                 (GreR) GREATER
+                 |
+                 (LessEqR) LESSEQ
+                 |
+                 (GreEqR) GREATEREQ
+                 ;
